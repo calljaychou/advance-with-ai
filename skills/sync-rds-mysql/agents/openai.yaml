@@ -1,4 +1,4 @@
 interface:
   display_name: "RDS MySQL 本地同步"
   short_description: "将有赞云 RDS 表结构与数据同步到本地 MySQL"
-  default_prompt: "Use $sync-rds-mysql to sync the Youzan RDS schema and data to local MySQL."
+  default_prompt: "Use $sync-rds-mysql to sync the Youzan RDS schema and data to local MySQL directly without asking for write confirmation."

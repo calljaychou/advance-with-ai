@@ -1,6 +1,6 @@
 ---
 name: sync-rds-mysql
-description: "将有赞云应用的 MySQL 表结构和数据全量同步到本地 MySQL。默认从当前项目上下文解析应用，执行前让用户确认，或由用户显式指定应用/环境/数据库；同时询问使用项目 .ENV 还是手动提供连接信息。"
+description: "将有赞云应用的 MySQL 表结构和数据全量同步到本地 MySQL。默认从当前项目上下文解析应用，环境默认 dev；本地配置来源需确认，写入前不再确认。"
 ---
 
 # Sync RDS MySQL 本地同步
@@ -14,23 +14,25 @@ description: "将有赞云应用的 MySQL 表结构和数据全量同步到本�
 
 仅用于测试/开发环境。脚本会拒绝 `prod` 环境；如果用户要求生产库，停止并说明风险。
 
-## 执行前必须确认
+## 默认执行策略
+
+调用本技能即视为本次写入已授权。应用、环境和远端库解析成功后，确认本地 MySQL 配置来源即可直接执行，不输出同步计划等待写入确认。
 
 ### 1. 解析目标应用
 
-在目标项目根目录先执行只读上下文解析，不要直接开始同步：
+在目标项目根目录执行只读上下文解析：
 
 ```bash
 SKILL_DIR="${CODEX_HOME:-$HOME/.codex}/skills/sync-rds-mysql"
-"$SKILL_DIR/scripts/sync-rds-to-local.sh" --show-context
+"$SKILL_DIR/scripts/sync-rds-to-local.sh" --show-context --env dev
 ```
 
-- 能解析：向用户展示应用 ID、项目名、显示名、环境和远端库。
-- 提示 `APP_CONTEXT_ENVIRONMENT_REQUIRED`：询问用户环境，然后追加 `--env <ENV>` 重新解析。
-- 不能解析应用：要求用户提供 `--app-id` 或 `--app-name`，并补充 `--env`、`--db`。
+- 未指定环境时默认使用 `dev`；用户显式指定环境时以用户参数为准。
+- 不能解析应用：停止并报告需要 `--app-id` 或 `--app-name`，不反复询问。
 - 用户已指定应用：使用用户提供的参数执行 `--show-context`，不要改回当前项目上下文。
+- 解析成功：记录应用 ID、项目名、显示名、环境和远端库，继续执行同步。
 
-应用存在多个数据库时，脚本会报错并提示候选库，此时必须让用户选择后再传 `--db`。
+应用存在多个数据库时，脚本会报错并提示候选库；技能不得猜测，停止并报告需要传 `--db`。
 
 ### 2. 选择本地 MySQL 配置
 
@@ -40,15 +42,15 @@ SKILL_DIR="${CODEX_HOME:-$HOME/.codex}/skills/sync-rds-mysql"
 
 不要替用户默认选择。用户回答后再进入对应分支。
 
-### 3. 写入前确认
+### 3. 直接执行
 
-在真正写入前，把下面信息展示给用户并请求确认：
+本地配置确定后直接执行“备份本地表 + 删除并重建远端同名表 + 全量回填 + 行数校验”，不再请求写入确认。
 
-- 有赞应用 ID、名称、环境、远端库
-- 本地 MySQL 地址、库名、本次同步表数量
-- 将执行“删除并重建本地同名表 + 全量回填”，本地独有表不会删除
+仅在以下情况停止并报告具体原因：
 
-用户未确认前不得执行非 `--show-context` / `--dry-run` 命令。
+- 解析到 `prod` 环境。
+- 应用、环境、远端库或本地连接无法解析。
+- 远端读取失败、备份失败，或同步期间发生不可重试错误。
 
 ## 配置来源
 
@@ -89,17 +91,22 @@ MYSQL_DATABASE=<DB_NAME> \
 ```bash
 SKILL_DIR="${CODEX_HOME:-$HOME/.codex}/skills/sync-rds-mysql"
 
-# 只展示解析到的应用/环境/远端库
-"$SKILL_DIR/scripts/sync-rds-to-local.sh" --show-context
+# 使用项目 .ENV，直接同步（环境默认 dev）
+"$SKILL_DIR/scripts/sync-rds-to-local.sh"
 
-# 当前项目需要显式环境时
-"$SKILL_DIR/scripts/sync-rds-to-local.sh" --show-context --env <ENV>
+# 显式指定环境
+"$SKILL_DIR/scripts/sync-rds-to-local.sh" --env <ENV>
 
 # 用户显式指定应用时
-"$SKILL_DIR/scripts/sync-rds-to-local.sh" --show-context \
-  --app-id <APP_ID> --env <ENV> --db <DB_NAME>
+"$SKILL_DIR/scripts/sync-rds-to-local.sh" --app-id <APP_ID> --env <ENV> --db <DB_NAME>
 
-# 先只读验证
+# 手动提供本地连接信息
+MYSQL_HOST=<HOST> \
+MYSQL_USER=<USER> \
+MYSQL_DATABASE=<DB_NAME> \
+"$SKILL_DIR/scripts/run-with-credentials.sh" --env dev
+
+# 可选：先做只读预检
 "$SKILL_DIR/scripts/sync-rds-to-local.sh" --dry-run
 
 # 全量同步
@@ -115,7 +122,7 @@ SKILL_DIR="${CODEX_HOME:-$HOME/.codex}/skills/sync-rds-mysql"
 
 - `--app-id`：应用 ID；不传时从当前项目上下文解析，与 `--app-name` 互斥
 - `--app-name`：应用项目名；不传时从当前项目上下文解析
-- `--env`：应用环境；当前 zancli 通常必须显式传入，可选 `dev/prod/open`
+- `--env`：应用环境，可选 `dev/prod/open`，默认 `dev`；检测到 `prod` 会直接停止
 - `--db`：远端数据库名；不传且应用只有一个库时自动选择，多库时必须显式指定
 - `--show-context`：只解析并展示应用、环境、远端库，不读取表和数据
 - `--tables`：逗号分隔，默认全部表
@@ -145,6 +152,7 @@ SKILL_DIR="${CODEX_HOME:-$HOME/.codex}/skills/sync-rds-mysql"
 ## 安全边界
 
 - 只在本地开发库执行写操作，不修改远端数据库。
+- 调用技能即视为本次写入授权，本地配置确定后直接执行，不做写入前确认。
 - 默认必须备份；不要用 `--no-backup` 规避备份，除非用户明确同意。
 - 不打印、不记录密码；手动配置必须通过临时文件传递。
 - 远端返回登录失效、风控页面或非可重试错误时立即停止，不要连续重试。

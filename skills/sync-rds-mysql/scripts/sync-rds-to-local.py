@@ -80,7 +80,12 @@ def parse_args() -> argparse.Namespace:
     selector = parser.add_mutually_exclusive_group()
     selector.add_argument("--app-id", help="应用 ID；不传时从当前项目上下文解析")
     selector.add_argument("--app-name", help="应用项目名；不传时从当前项目上下文解析")
-    parser.add_argument("--env", choices=("dev", "prod", "open"), help="应用环境；不传时从当前项目上下文解析")
+    parser.add_argument(
+        "--env",
+        choices=("dev", "prod", "open"),
+        default="dev",
+        help="应用环境，默认 dev；检测到 prod 会停止",
+    )
     parser.add_argument("--db", help="远端数据库名；不传且应用只有一个库时自动选择")
     parser.add_argument("--tables", default="", help="只同步指定表，逗号分隔；默认同步全部表")
     parser.add_argument("--page-size", type=int, default=300, help="数据分页大小，默认 300")
@@ -169,7 +174,7 @@ class ZancliClient:
             if "APP_CONTEXT_ENVIRONMENT_REQUIRED" in str(exc):
                 raise SystemExit(
                     "无法自动发现应用环境，请通过 --env 指定（如 dev），"
-                    "或同时提供 --app-id/--app-name 后再确认"
+                    "或同时提供 --app-id/--app-name 后重试"
                 ) from exc
             raise
         resolved_app_id = str(data.get("appId") or "")

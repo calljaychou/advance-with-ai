@@ -31,7 +31,7 @@ druid.datasource.password=${mysql.password}
 1. **上下文解析**
    - 脚本不内置任何默认应用。
    - 未传 `--app-id` / `--app-name` 时，调用 `zancli app context` 从当前项目目录解析。
-   - 当前 zancli 无法自动发现环境；若未传 `--env`，会提示 `APP_CONTEXT_ENVIRONMENT_REQUIRED`，此时必须向用户询问环境后重试。
+   - 当前 zancli 无法自动发现环境；未传 `--env` 时默认使用 `dev`，用户显式指定环境时以参数为准。
    - 用户显式指定应用时，传递对应参数，并校验返回值与指定值一致。
    - 检测到 `prod` 环境时直接停止。
    - `--show-context` 只展示解析结果，不读取表和数据。
@@ -39,7 +39,7 @@ druid.datasource.password=${mysql.password}
 2. **数据库解析**
    - 调用 `zancli rds db list`。
    - 应用只有一个库时自动选择。
-   - 应用有多个库时要求用户通过 `--db` 指定。
+   - 应用有多个库时停止并提示通过 `--db` 指定，不猜测目标库。
    - 用户指定的 `--db` 必须存在于候选库中。
 
 3. **读取表清单**
